@@ -44,7 +44,7 @@ A IA fica na camada de infraestrutura, por trás de *ports*: os casos de uso dep
 - O modelo é configurável (`GEMINI_MODEL`), e as falhas da IA viram uma resposta `502` padronizada.
 - Os agents e o workflow são registrados num único ponto, [src/mastra.ts](src/mastra.ts).
 
-O desenvolvimento também contou com IA: o [CLAUDE.md](CLAUDE.md) define o fluxo de trabalho do assistente, [.agents/skills/drizzle](.agents/skills/drizzle) traz instruções para migrations e o [.mcp.json](.mcp.json) expõe o `drizzle-kit` como servidor MCP.
+O desenvolvimento também contou com IA: o [AGENTS.md](AGENTS.md) define o fluxo de trabalho do assistente, [.agents/skills/drizzle](.agents/skills/drizzle) traz instruções para migrations e o [opencode.json](opencode.json) expõe o `drizzle-kit` como servidor MCP.
 
 ## Arquitetura e organização de pastas
 
