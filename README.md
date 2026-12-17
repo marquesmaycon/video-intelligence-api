@@ -1,6 +1,11 @@
 # Video Intelligence API
 
-API REST em Node.js e TypeScript que cadastra vídeos por URL e usa IA (Google Gemini) para gerar a **transcrição literal com marcação de tempo** e os **capítulos** (título, resumo e início) de cada vídeo. A geração roda em background, numa fila consumida por um worker separado da API.
+[![CI](https://github.com/marquesmaycon/nodejs-video-transcriptions-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/marquesmaycon/nodejs-video-transcriptions-ai/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/marquesmaycon/nodejs-video-transcriptions-ai/branch/main/graph/badge.svg)](https://codecov.io/gh/marquesmaycon/nodejs-video-transcriptions-ai)
+![Node.js 26](https://img.shields.io/badge/node-26-339933?logo=node.js&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+API REST em Node.js e TypeScript que cadastra vídeos por URL e usa Google Gemini (via Mastra) para gerar transcrições literais com timestamps e capítulos estruturados. O processamento roda de forma assíncrona em fila BullMQ consumida por um worker separado da API.
 
 ## Features
 
@@ -11,32 +16,32 @@ API REST em Node.js e TypeScript que cadastra vídeos por URL e usa IA (Google G
 - **Autenticação e autorização**: cadastro, login, refresh e logout com JWT, e papéis `USER` (leitura) e `ADMIN` (leitura e escrita).
 - **Documentação interativa**: OpenAPI 3.1 gerado a partir dos schemas e servido com Scalar em `/api/docs`.
 
-| Método | Rota | Acesso |
-| --- | --- | --- |
-| `POST` | `/api/v2/auth/sign-up` · `sign-in` · `refresh` · `sign-out` | público |
-| `GET` | `/api/v2/videos` · `/api/v2/videos/:id` | autenticado |
-| `POST` | `/api/v2/videos` | `ADMIN` |
-| `GET` | `/api/v2/videos/:id/transcriptions` · `/api/v2/videos/:id/chapters` | autenticado |
-| `POST` / `DELETE` | `/api/v2/videos/:id/transcriptions` · `/api/v2/videos/:id/chapters` | `ADMIN` |
+| Método            | Rota                                                                | Acesso      |
+| ----------------- | ------------------------------------------------------------------- | ----------- |
+| `POST`            | `/api/v2/auth/sign-up` · `sign-in` · `refresh` · `sign-out`         | público     |
+| `GET`             | `/api/v2/videos` · `/api/v2/videos/:id`                             | autenticado |
+| `POST`            | `/api/v2/videos`                                                    | `ADMIN`     |
+| `GET`             | `/api/v2/videos/:id/transcriptions` · `/api/v2/videos/:id/chapters` | autenticado |
+| `POST` / `DELETE` | `/api/v2/videos/:id/transcriptions` · `/api/v2/videos/:id/chapters` | `ADMIN`     |
 
 ## Stack
 
-| Área | Tecnologias |
-| --- | --- |
+| Área                | Tecnologias                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------- |
 | Runtime e linguagem | Node.js 26 (executa TypeScript nativamente, sem build em dev), TypeScript 7 em modo `strict` |
-| HTTP | Fastify 5, Zod 4 + `fastify-type-provider-zod` |
-| Persistência | PostgreSQL 17 + Drizzle ORM/Kit, Redis 8 |
-| Filas | BullMQ |
-| IA | Mastra (agents e workflows) + AI SDK do Google (Gemini) |
-| Segurança | `jsonwebtoken`, `bcrypt` |
-| Documentação | `@fastify/swagger` + Scalar |
-| Testes | `node:test` nativo (unitários, integração e e2e) |
-| Qualidade | Biome, Husky, lint-staged, commitlint |
-| DevOps | Docker multi-stage, Docker Compose, GitHub Actions, Render + Neon |
+| HTTP                | Fastify 5, Zod 4 + `fastify-type-provider-zod`                                               |
+| Persistência        | PostgreSQL 17 + Drizzle ORM/Kit, Redis 8                                                     |
+| Filas               | BullMQ                                                                                       |
+| IA                  | Mastra (agents e workflows) + AI SDK do Google (Gemini)                                      |
+| Segurança           | `jsonwebtoken`, `bcrypt`                                                                     |
+| Documentação        | `@fastify/swagger` + Scalar                                                                  |
+| Testes              | `node:test` nativo (unitários, integração e e2e)                                             |
+| Qualidade           | Biome, Husky, lint-staged, commitlint                                                        |
+| DevOps              | Docker multi-stage, Docker Compose, GitHub Actions, Render + Neon                            |
 
 ## IA
 
-A IA fica na camada de infraestrutura, por trás de *ports*: os casos de uso dependem de contratos como `TranscriptionGenerator` e `ChaptersGenerator`, e não sabem que existe Mastra ou Gemini.
+A IA fica na camada de infraestrutura, por trás de _ports_: os casos de uso dependem de contratos como `TranscriptionGenerator` e `ChaptersGenerator`, e não sabem que existe Mastra ou Gemini.
 
 - **`transcriptionAgent`**: recebe o próprio vídeo como entrada multimodal e devolve a fala em segmentos, como saída estruturada validada com Zod.
 - **`chaptersAgent`**: recebe os segmentos com tempos e devolve os capítulos.
@@ -47,6 +52,18 @@ A IA fica na camada de infraestrutura, por trás de *ports*: os casos de uso dep
 O desenvolvimento também contou com IA: o [AGENTS.md](AGENTS.md) define o fluxo de trabalho do assistente, [.agents/skills/drizzle](.agents/skills/drizzle) traz instruções para migrations e o [opencode.json](opencode.json) expõe o `drizzle-kit` como servidor MCP.
 
 ## Arquitetura e organização de pastas
+
+```mermaid
+flowchart LR
+  Client["Cliente HTTP"] -->|"REST + Bearer JWT"| API["API Fastify"]
+  API -->|"Leitura e escrita"| PG[("PostgreSQL 17")]
+  API -->|"Cache e sessões"| Redis[("Redis 8")]
+  API -->|"Enfileira job"| Queue["Fila BullMQ"]
+  Queue -->|"Consome em background"| Worker["Worker"]
+  Worker -->|"Workflow video-chapters"| Mastra["Mastra (Agents)"]
+  Mastra -->|"Transcrição e capítulos"| Gemini["Google Gemini"]
+  Worker -->|"Persiste resultados"| PG
+```
 
 O código é dividido em **módulos verticais**, um por contexto, e cada módulo tem as mesmas camadas, inspiradas em Clean Architecture e DDD:
 
@@ -81,9 +98,15 @@ Convenções:
 - Os repositórios são **interfaces** (`repository.ts`) com implementações concretas (`repository.drizzle.ts`, `*.redis.ts`).
 - Os imports usam o alias `#/*`, definido em `package.json#imports` com a condição `development`: em dev aponta para `src/*.ts`, em produção para `dist/*.js`.
 
+## Decisões técnicas
+
+- **Processamento assíncrono em fila (BullMQ)**: chamadas multimodais de vídeo ao Gemini levam segundos ou minutos e sofrem falhas transitórias; tirar a IA do ciclo HTTP evita timeouts na API, permite controlar concorrência no worker e viabiliza retries com backoff exponencial.
+- **Sessões em allowlist no Redis com scripts Lua**: JWT stateless não permite revogar um access token antes do `exp`; guardar a sessão ativa no Redis permite invalidar tokens imediatamente no sign-out/refresh/novo login, e os scripts Lua garantem atomicidade na rotação de refresh tokens concorrentes.
+- **Ports para IA e repositórios**: os casos de uso dependem apenas de contratos (`TranscriptionGenerator`, `ChaptersGenerator`, interfaces de repositório), isolando Drizzle, Redis e Mastra/Gemini na infraestrutura e permitindo testes unitários rápidos e determinísticos.
+
 ## Injeção de dependências
 
-A injeção é **manual**, por construtor, sem container. Só os *composition roots* conhecem as implementações concretas:
+A injeção é **manual**, por construtor, sem container. Só os _composition roots_ conhecem as implementações concretas:
 
 - [src/app.ts](src/app.ts): `createDefaultRepositories` → `createHandlers` → `buildApp`
 - [src/jobs.ts](src/jobs.ts): monta os workers
@@ -158,25 +181,33 @@ A documentação fica em **http://localhost:3000/api/docs**.
 
 ### Variáveis de ambiente
 
-| Variável | Padrão | Descrição |
-| --- | --- | --- |
-| `PORT` | `3000` | Porta da API |
-| `DATABASE_URL` | — | Conexão com o PostgreSQL |
-| `REDIS_URL` | `redis://localhost:6379` | Conexão com o Redis |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | — | Chave da API do Gemini |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Modelo usado (precisa aceitar vídeo) |
-| `JWT_SECRET` | — | Segredo dos JWTs (mínimo de 32 caracteres) |
-| `JWT_EXPIRES_IN` | `15m` | Validade do access token |
-| `REFRESH_TOKEN_EXPIRES_IN_DAYS` | `7` | Validade da sessão, em dias |
-| `RUN_WORKERS_IN_API` | `false` | Consome as filas no próprio processo da API |
+| Variável                        | Padrão                   | Descrição                                   |
+| ------------------------------- | ------------------------ | ------------------------------------------- |
+| `PORT`                          | `3000`                   | Porta da API                                |
+| `DATABASE_URL`                  | —                        | Conexão com o PostgreSQL                    |
+| `REDIS_URL`                     | `redis://localhost:6379` | Conexão com o Redis                         |
+| `GOOGLE_GENERATIVE_AI_API_KEY`  | —                        | Chave da API do Gemini                      |
+| `GEMINI_MODEL`                  | `gemini-2.5-flash`       | Modelo usado (precisa aceitar vídeo)        |
+| `JWT_SECRET`                    | —                        | Segredo dos JWTs (mínimo de 32 caracteres)  |
+| `JWT_EXPIRES_IN`                | `15m`                    | Validade do access token                    |
+| `REFRESH_TOKEN_EXPIRES_IN_DAYS` | `7`                      | Validade da sessão, em dias                 |
+| `RUN_WORKERS_IN_API`            | `false`                  | Consome as filas no próprio processo da API |
 
 ### Scripts
 
-| Script | Descrição |
-| --- | --- |
-| `dev` / `dev:worker` | API e worker em modo watch, direto do TypeScript |
-| `build` / `start` / `start:worker` | Compila para `dist/` e executa |
-| `lint` / `format` / `typecheck` | Biome e checagem de tipos (src e test) |
-| `test`, `test:unit`, `test:integration`, `test:e2e`, `test:coverage` | Suítes de teste |
-| `db:generate` / `db:migrate` / `db:push` / `db:studio` | Drizzle Kit |
-| `infra:up` / `infra:down` | Sobe e derruba o Postgres e o Redis |
+| Script                                                               | Descrição                                        |
+| -------------------------------------------------------------------- | ------------------------------------------------ |
+| `dev` / `dev:worker`                                                 | API e worker em modo watch, direto do TypeScript |
+| `build` / `start` / `start:worker`                                   | Compila para `dist/` e executa                   |
+| `lint` / `format` / `typecheck`                                      | Biome e checagem de tipos (src e test)           |
+| `test`, `test:unit`, `test:integration`, `test:e2e`, `test:coverage` | Suítes de teste                                  |
+| `db:generate` / `db:migrate` / `db:push` / `db:studio`               | Drizzle Kit                                      |
+| `infra:up` / `infra:down`                                            | Sobe e derruba o Postgres e o Redis              |
+
+## Roadmap
+
+- **Base e qualidade**: health checks (`/health/live` e `/health/ready`), cobertura de testes com gate no CI, testes E2E no pipeline, Dependabot e CodeQL.
+- **Hardening de produção**: Helmet, CORS, rate limit distribuído no Redis, logs estruturados com correlation ID e endpoint `GET /api/v2/auth/me`.
+- **Domínio de produto**: multi-tenancy por usuário, status de processamento e reprocessamento, paginação por cursor, remoção de vídeos e administração de usuários.
+- **Recursos de IA**: exportação de legendas (`SRT`, `VTT`, `Markdown`), resumo e tags automáticos, busca full-text e Q&A sobre o vídeo com RAG (`pgvector`).
+- **Tempo real e observabilidade**: SSE de status, webhooks assinados, Bull Board e métricas Prometheus/Grafana.
