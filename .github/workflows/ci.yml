@@ -104,7 +104,7 @@ jobs:
           if-no-files-found: error
 
       - name: Enviar cobertura para o Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           files: coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
