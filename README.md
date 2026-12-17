@@ -160,7 +160,8 @@ npm run test:coverage
 - **API e worker separados**: a API só enfileira, e o worker (`src/worker.ts`) roda as gerações com IA fora do ciclo das requisições, processando 2 vídeos por vez. Os dois usam a mesma imagem com comandos diferentes. Com `RUN_WORKERS_IN_API=true`, tudo roda num único serviço.
 - **Graceful shutdown**: ao receber `SIGTERM`/`SIGINT`, o processo para de aceitar conexões, espera as requisições e os jobs em andamento e só então fecha o Postgres e o Redis.
 - **Docker**: build multi-stage (`deps` → `build` → `runtime`), com apenas as dependências de produção, execução como usuário não-root e `HEALTHCHECK` em `/health/live`. O [docker-compose.yml](docker-compose.yml) sobe Postgres e Redis (com AOF) para o desenvolvimento.
-- **CI** ([ci.yml](.github/workflows/ci.yml)), em cada PR: lint, typecheck e build; `drizzle-kit check`, e o PR falha se o schema mudou sem migration gerada; testes unitários e de integração com Postgres e Redis como serviços.
+- **CI** ([ci.yml](.github/workflows/ci.yml)), em cada push na `main` e PR: lint, typecheck e build; `drizzle-kit check`, e o PR falha se o schema mudou sem migration gerada; testes unitários e de integração com gate de cobertura (80% linhas, 70% branches, 80% funções) e publicação LCOV/Codecov; job dedicado para testes E2E.
+- **Segurança e manutenção**: [Dependabot](.github/dependabot.yml) semanal (`npm` agrupado e `github-actions`) e análise estática com [CodeQL](.github/workflows/codeql.yml).
 - **Deploy** ([deploy.yml](.github/workflows/deploy.yml) + [render.yaml](render.yaml)), a cada push na `main`: aplica as migrations primeiro e depois dispara os deploy hooks da Render (API com `healthCheckPath: /health/ready` e worker). Os deploys entram em fila e nunca são cancelados no meio. O pipeline está configurado, mas desligado até a variável `DEPLOY_ENABLED` ser `true`.
 - **Qualidade local**: Biome para lint e formatação; Husky roda o lint-staged no pre-commit e o commitlint (Conventional Commits) no commit-msg.
 
@@ -196,18 +197,18 @@ A documentação fica em **http://localhost:3000/api/docs**.
 
 ### Scripts
 
-| Script                                                               | Descrição                                        |
-| -------------------------------------------------------------------- | ------------------------------------------------ |
-| `dev` / `dev:worker`                                                 | API e worker em modo watch, direto do TypeScript |
-| `build` / `start` / `start:worker`                                   | Compila para `dist/` e executa                   |
-| `lint` / `format` / `typecheck`                                      | Biome e checagem de tipos (src e test)           |
-| `test`, `test:unit`, `test:integration`, `test:e2e`, `test:coverage` | Suítes de teste                                  |
-| `db:generate` / `db:migrate` / `db:push` / `db:studio`               | Drizzle Kit                                      |
-| `infra:up` / `infra:down`                                            | Sobe e derruba o Postgres e o Redis              |
+| Script                                                                                     | Descrição                                        |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| `dev` / `dev:worker`                                                                       | API e worker em modo watch, direto do TypeScript |
+| `build` / `start` / `start:worker`                                                         | Compila para `dist/` e executa                   |
+| `lint` / `format` / `typecheck`                                                            | Biome e checagem de tipos (src e test)           |
+| `test`, `test:unit`, `test:integration`, `test:e2e`, `test:coverage`, `test:coverage:lcov` | Suítes de teste e cobertura (inclui export LCOV) |
+| `db:generate` / `db:migrate` / `db:push` / `db:studio`                                     | Drizzle Kit                                      |
+| `infra:up` / `infra:down`                                                                  | Sobe e derruba o Postgres e o Redis              |
 
 ## Roadmap
 
-- **Base e qualidade**: health checks (`/health/live` e `/health/ready`), cobertura de testes com gate no CI, testes E2E no pipeline, Dependabot e CodeQL.
+- **Base e qualidade (concluído)**: health checks (`/health/live` e `/health/ready`), cobertura de testes com gate no CI, testes E2E no pipeline, Dependabot e CodeQL.
 - **Hardening de produção**: Helmet, CORS, rate limit distribuído no Redis, logs estruturados com correlation ID e endpoint `GET /api/v2/auth/me`.
 - **Domínio de produto**: multi-tenancy por usuário, status de processamento e reprocessamento, paginação por cursor, remoção de vídeos e administração de usuários.
 - **Recursos de IA**: exportação de legendas (`SRT`, `VTT`, `Markdown`), resumo e tags automáticos, busca full-text e Q&A sobre o vídeo com RAG (`pgvector`).
