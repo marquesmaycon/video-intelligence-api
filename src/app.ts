@@ -60,6 +60,9 @@ import { videoRoutes } from "#/modules/videos/interfaces/http/routes.ts"
 import { redis } from "#/shared/cache/client.ts"
 import { db } from "#/shared/database/client.ts"
 import { errorHandler } from "#/shared/errors/error-handler.ts"
+import type { HealthChecks } from "#/shared/health/checks.ts"
+import { createDefaultHealthChecks } from "#/shared/health/default-checks.ts"
+import { healthRoutes } from "#/shared/health/routes.ts"
 import { forbiddenErrorResponses } from "#/shared/http/error.schema.ts"
 import { BEARER_SECURITY, registerSwagger } from "#/shared/http/swagger.ts"
 
@@ -157,13 +160,19 @@ function createHandlers({
   }
 }
 
+export type BuildAppOptions = FastifyServerOptions & {
+  healthChecks?: Partial<HealthChecks>
+  healthCheckTimeoutMs?: number
+}
+
 /**
  * Monta a aplicação com plugins e rotas, sem iniciar o servidor HTTP.
  * Usado pelo `server.ts` e pelos testes (que sobem a app sem `listen` em porta fixa).
  * `repositories` permite substituir implementações (ex.: fakes em memória nos testes).
  */
-export async function buildApp(options: FastifyServerOptions = {}, repositories: Partial<AppRepositories> = {}) {
-  const app = Fastify(options).withTypeProvider<ZodTypeProvider>()
+export async function buildApp(options: BuildAppOptions = {}, repositories: Partial<AppRepositories> = {}) {
+  const { healthChecks, healthCheckTimeoutMs, ...fastifyOptions } = options
+  const app = Fastify(fastifyOptions).withTypeProvider<ZodTypeProvider>()
   // A API só enfileira: os jobs são consumidos pelo processo do worker (`worker.ts`)
   const videoProcessingQueue = createVideoProcessingQueue(redis)
   app.addHook("onClose", () => videoProcessingQueue.close())
@@ -174,6 +183,11 @@ export async function buildApp(options: FastifyServerOptions = {}, repositories:
   app.setErrorHandler(errorHandler)
 
   await registerSwagger(app)
+
+  await app.register(healthRoutes, {
+    checks: { ...createDefaultHealthChecks(), ...healthChecks },
+    timeoutMs: healthCheckTimeoutMs
+  })
 
   await app.register(
     async (api) => {

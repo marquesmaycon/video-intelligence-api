@@ -60,6 +60,7 @@ export async function registerSwagger(app: FastifyInstance) {
         version: "1.0.0"
       },
       tags: [
+        { name: "Health", description: "Verificação de saúde e prontidão da API." },
         { name: "Auth", description: "Cadastro e autenticação de contas." },
         { name: "Videos", description: "Cadastro, listagem e detalhe de vídeos." }
       ],
