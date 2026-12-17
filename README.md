@@ -18,6 +18,7 @@ API REST em Node.js e TypeScript que cadastra vídeos por URL e usa Google Gemin
 
 | Método            | Rota                                                                | Acesso      |
 | ----------------- | ------------------------------------------------------------------- | ----------- |
+| `GET`             | `/health/live` · `/health/ready`                                    | público     |
 | `POST`            | `/api/v2/auth/sign-up` · `sign-in` · `refresh` · `sign-out`         | público     |
 | `GET`             | `/api/v2/videos` · `/api/v2/videos/:id`                             | autenticado |
 | `POST`            | `/api/v2/videos`                                                    | `ADMIN`     |
@@ -158,9 +159,9 @@ npm run test:coverage
 
 - **API e worker separados**: a API só enfileira, e o worker (`src/worker.ts`) roda as gerações com IA fora do ciclo das requisições, processando 2 vídeos por vez. Os dois usam a mesma imagem com comandos diferentes. Com `RUN_WORKERS_IN_API=true`, tudo roda num único serviço.
 - **Graceful shutdown**: ao receber `SIGTERM`/`SIGINT`, o processo para de aceitar conexões, espera as requisições e os jobs em andamento e só então fecha o Postgres e o Redis.
-- **Docker**: build multi-stage (`deps` → `build` → `runtime`), com apenas as dependências de produção e execução como usuário não-root. O [docker-compose.yml](docker-compose.yml) sobe Postgres e Redis (com AOF) para o desenvolvimento.
+- **Docker**: build multi-stage (`deps` → `build` → `runtime`), com apenas as dependências de produção, execução como usuário não-root e `HEALTHCHECK` em `/health/live`. O [docker-compose.yml](docker-compose.yml) sobe Postgres e Redis (com AOF) para o desenvolvimento.
 - **CI** ([ci.yml](.github/workflows/ci.yml)), em cada PR: lint, typecheck e build; `drizzle-kit check`, e o PR falha se o schema mudou sem migration gerada; testes unitários e de integração com Postgres e Redis como serviços.
-- **Deploy** ([deploy.yml](.github/workflows/deploy.yml)), a cada push na `main`: aplica as migrations primeiro e depois dispara os deploy hooks da Render (API e, se existir, worker). Os deploys entram em fila e nunca são cancelados no meio. O pipeline está configurado, mas desligado até a variável `DEPLOY_ENABLED` ser `true`.
+- **Deploy** ([deploy.yml](.github/workflows/deploy.yml) + [render.yaml](render.yaml)), a cada push na `main`: aplica as migrations primeiro e depois dispara os deploy hooks da Render (API com `healthCheckPath: /health/ready` e worker). Os deploys entram em fila e nunca são cancelados no meio. O pipeline está configurado, mas desligado até a variável `DEPLOY_ENABLED` ser `true`.
 - **Qualidade local**: Biome para lint e formatação; Husky roda o lint-staged no pre-commit e o commitlint (Conventional Commits) no commit-msg.
 
 ## Como rodar
